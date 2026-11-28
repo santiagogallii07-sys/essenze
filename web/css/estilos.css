@@ -2787,3 +2787,20 @@ button, .boton, .chip, .pestana, .tamano, .tamano-rapido, .boton-circular, .acor
 
 /* Catálogo cargando por partes: las cantidades aparecen cuando llegó todo */
 .catalogo-parcial :is(.pestana span, .opcion__cuenta, .acorde-enlace span, [data-menu-marcas] span, [data-cuenta-marcas]) { visibility: hidden; }
+
+/* Entrega: en Córdoba o envío por correo (formulario de la bolsa) */
+.envio { border: 0; padding: 0; margin: 0; min-width: 0; }
+.envio legend { padding: 0; margin-bottom: 8px; font-size: 0.68rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--texto-2); }
+.envio__opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.envio .envio__opcion { position: relative; cursor: pointer; text-transform: none; letter-spacing: 0.02em; }
+.envio__opcion input { position: absolute; opacity: 0; pointer-events: none; }
+.envio__opcion span { display: grid; gap: 2px; height: 100%; padding: 12px 14px; border: 1px solid var(--linea-media); font-size: 0.92rem; color: var(--texto); transition: border-color 0.2s, background 0.2s; }
+.envio__opcion small { font-size: 0.76rem; color: var(--texto-3); }
+.envio__opcion input:checked + span { border-color: var(--oro); background: color-mix(in srgb, var(--oro) 10%, transparent); }
+.envio__opcion input:focus-visible + span { outline: 1px solid var(--oro-claro); outline-offset: 2px; }
+.envio__datos { display: grid; gap: 16px; margin-top: 16px; }
+.envio__datos[hidden], .envio [data-solo-domicilio][hidden] { display: none; }
+.envio__nota { font-size: 0.84rem; color: var(--texto-2); }
+.campo select { width: 100%; min-height: 50px; padding: 12px 14px; background: var(--negro); color: var(--texto); border: 1px solid var(--linea-media); border-radius: 0; font-size: 1rem; outline: 0; }
+.campo select:focus { border-color: var(--oro); }
+.campo select[aria-invalid='true'] { border-color: var(--error); }

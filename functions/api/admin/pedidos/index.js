@@ -21,7 +21,7 @@ export const onRequestGet = manejar(async ({ request, env }) => {
   // Pesos exactos cobrados (si la venta se cobró en pesos), para mostrarlos sin redondeos del dólar.
   const { results } = await env.DB.prepare(
     `SELECT p.*, (SELECT m.monto_original FROM movimientos m WHERE m.pedido = p.id AND m.categoria = 'Venta' AND m.moneda = 'ARS' LIMIT 1) AS cobrado_ars,
-       (SELECT d.monto - ${PAGADO_SQL} FROM deudas d WHERE d.pedido = p.id) AS debe, (SELECT d.moneda FROM deudas d WHERE d.pedido = p.id) AS debe_moneda
+       (SELECT d.monto - ${PAGADO_SQL} FROM deudas d WHERE d.pedido = p.id) AS debe, (SELECT d.monto FROM deudas d WHERE d.pedido = p.id) AS deuda_total, (SELECT d.moneda FROM deudas d WHERE d.pedido = p.id) AS debe_moneda
      FROM pedidos p ${where} ORDER BY p.creado DESC, p.numero DESC LIMIT 300`,
   ).bind(...valores).all();
   const { results: cuentas } = await env.DB.prepare('SELECT estado, count(*) AS n FROM pedidos GROUP BY estado').all();

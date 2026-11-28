@@ -539,8 +539,32 @@ export function mensajePedido(datos, lineas, numero) {
     `Nombre: ${datos.nombre}`,
     `Email: ${datos.email}`,
     `Teléfono: ${datos.telefono}`,
+    ...(datos.envio ? [``, `*Envío fuera de Córdoba*`, datos.envio, `(Espero el costo del envío)`] : []),
     ...(datos.comentario ? [`Comentario: ${datos.comentario}`] : []),
   ].join('\n');
+}
+
+const PROVINCIAS = ['Buenos Aires', 'CABA', 'Catamarca', 'Chaco', 'Chubut', 'Córdoba', 'Corrientes', 'Entre Ríos', 'Formosa', 'Jujuy', 'La Pampa', 'La Rioja', 'Mendoza', 'Misiones', 'Neuquén', 'Río Negro', 'Salta', 'San Juan', 'San Luis', 'Santa Cruz', 'Santa Fe', 'Santiago del Estero', 'Tierra del Fuego', 'Tucumán'];
+const CLAVE_ENVIO = 'essenze:envio';
+// La dirección queda guardada en este celular para la próxima compra.
+function leerEnvio() {
+  try { return JSON.parse(localStorage.getItem(CLAVE_ENVIO)) || {}; } catch { return {}; }
+}
+function recordarEnvio(form) {
+  const v = (k) => form.elements[k].value.trim();
+  try { localStorage.setItem(CLAVE_ENVIO, JSON.stringify({ provincia: v('provincia'), localidad: v('localidad'), direccion: v('direccion'), cp: v('cp'), dni: v('dni') })); } catch { /* sin almacenamiento */ }
+}
+
+// Datos del envío fuera de Córdoba, en un renglón (para WhatsApp y para el panel).
+function textoEnvio(form) {
+  if (form.elements.entrega.value !== 'fuera') return '';
+  const v = (k) => form.elements[k].value.trim();
+  const sucursal = v('recibe') === 'sucursal';
+  return [
+    sucursal ? 'Retira en sucursal del correo' : 'A domicilio',
+    sucursal ? '' : v('direccion'),
+    v('localidad'), v('provincia'), `CP ${v('cp').toUpperCase()}`, `DNI ${v('dni').replace(/\D/g, '')}`,
+  ].filter(Boolean).join(', ');
 }
 
 export function enlaceWhatsapp(texto) {
@@ -552,8 +576,21 @@ function validar(form) {
     nombre: (v) => (v.trim().length >= 2 ? '' : 'Escribí tu nombre y apellido.'),
     email: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()) ? '' : 'Revisá el email: falta algo (ej. nombre@gmail.com).'),
     telefono: (v) => (v.replace(/\D/g, '').length >= 8 ? '' : 'Escribí tu número con código de área (ej. 351 555 1234).'),
+    ...(form.elements.entrega.value === 'fuera' ? {
+      provincia: (v) => (v ? '' : 'Elegí tu provincia.'),
+      localidad: (v) => (v.trim().length >= 2 ? '' : 'Escribí tu localidad.'),
+      ...(form.elements.recibe.value === 'domicilio' ? { direccion: (v) => (/\d/.test(v) && v.trim().length >= 4 ? '' : 'Escribí la calle y la altura.') } : {}),
+      cp: (v) => (/^\s*[A-Za-z]?\d{4}[A-Za-z]{0,3}\s*$/.test(v) ? '' : 'Revisá el código postal (ej. 5000).'),
+      dni: (v) => (/^\d{7,8}$/.test(v.replace(/\D/g, '')) ? '' : 'Escribí tu DNI, sin puntos.'),
+    } : {}),
     acepto: (_, input) => (input.checked ? '' : 'Para enviar el pedido tenés que aceptar los términos y la política de privacidad.'),
   };
+  // Los campos del envío que no corresponden quedan sin error.
+  for (const c of ['provincia', 'localidad', 'direccion', 'cp', 'dni']) {
+    if (reglas[c]) continue;
+    form.elements[c].setAttribute('aria-invalid', 'false');
+    form.querySelector(`[data-error="${c}"]`).textContent = '';
+  }
   let primero = null;
   for (const [campo, regla] of Object.entries(reglas)) {
     const input = form.elements[campo];
@@ -594,6 +631,7 @@ function montarBolsa() {
   bolsa.className = 'bolsa';
   bolsa.setAttribute('aria-labelledby', 'bolsa-titulo');
   const cliente = carrito.datosCliente();
+  const envioGuardado = leerEnvio();
   bolsa.innerHTML = `
     <div class="bolsa__panel" tabindex="-1" autofocus>
       <header class="bolsa__cabecera">
@@ -637,9 +675,54 @@ function montarBolsa() {
             <input id="f-telefono" name="telefono" type="tel" autocomplete="tel" inputmode="tel" enterkeyhint="next" required placeholder="Ej: 351 555 1234" value="${escapar(cliente.telefono)}" aria-describedby="e-telefono">
             <p class="campo__error" id="e-telefono" data-error="telefono"></p>
           </div>
+          <fieldset class="campo envio">
+            <legend>Entrega</legend>
+            <div class="envio__opciones">
+              <label class="envio__opcion"><input type="radio" name="entrega" value="cordoba" checked><span>En Córdoba<small>Retiro o envío en la ciudad</small></span></label>
+              <label class="envio__opcion"><input type="radio" name="entrega" value="fuera"><span>Fuera de Córdoba<small>Envío por correo</small></span></label>
+            </div>
+            <div class="envio__datos" data-envio hidden>
+              <p class="envio__nota">Completá dónde te lo mandamos. El costo del envío te lo pasamos por WhatsApp antes de cobrarte.</p>
+              <div class="campo">
+                <label for="f-recibe">Cómo lo recibís</label>
+                <select id="f-recibe" name="recibe">
+                  <option value="domicilio">En mi domicilio</option>
+                  <option value="sucursal">Retiro en una sucursal del correo</option>
+                </select>
+              </div>
+              <div class="campo">
+                <label for="f-provincia">Provincia</label>
+                <select id="f-provincia" name="provincia" aria-describedby="e-provincia">
+                  <option value="">Elegí tu provincia</option>
+                  ${PROVINCIAS.map((x) => `<option${x === envioGuardado.provincia ? ' selected' : ''}>${x}</option>`).join('')}
+                </select>
+                <p class="campo__error" id="e-provincia" data-error="provincia"></p>
+              </div>
+              <div class="campo">
+                <label for="f-localidad">Localidad</label>
+                <input id="f-localidad" name="localidad" autocomplete="address-level2" autocapitalize="words" enterkeyhint="next" value="${escapar(envioGuardado.localidad || '')}" aria-describedby="e-localidad">
+                <p class="campo__error" id="e-localidad" data-error="localidad"></p>
+              </div>
+              <div class="campo" data-solo-domicilio>
+                <label for="f-direccion">Dirección <span class="campo__opcional">(calle, altura, piso y dpto.)</span></label>
+                <input id="f-direccion" name="direccion" autocomplete="street-address" enterkeyhint="next" value="${escapar(envioGuardado.direccion || '')}" aria-describedby="e-direccion">
+                <p class="campo__error" id="e-direccion" data-error="direccion"></p>
+              </div>
+              <div class="campo">
+                <label for="f-cp">Código postal</label>
+                <input id="f-cp" name="cp" autocomplete="postal-code" autocapitalize="characters" enterkeyhint="next" placeholder="Ej: 5000" value="${escapar(envioGuardado.cp || '')}" aria-describedby="e-cp">
+                <p class="campo__error" id="e-cp" data-error="cp"></p>
+              </div>
+              <div class="campo">
+                <label for="f-dni">DNI <span class="campo__opcional">(lo pide el correo)</span></label>
+                <input id="f-dni" name="dni" inputmode="numeric" enterkeyhint="next" value="${escapar(envioGuardado.dni || '')}" aria-describedby="e-dni">
+                <p class="campo__error" id="e-dni" data-error="dni"></p>
+              </div>
+            </div>
+          </fieldset>
           <div class="campo">
             <label for="f-comentario">Comentario <span class="campo__opcional">(opcional)</span></label>
-            <textarea id="f-comentario" name="comentario" rows="3" enterkeyhint="send" placeholder="¿Retirás o preferís envío? ¿Es para regalo?"></textarea>
+            <textarea id="f-comentario" name="comentario" rows="3" enterkeyhint="send" placeholder="¿Es para regalo? ¿Algo que tengamos que saber?"></textarea>
           </div>
           <div class="campo campo--acepto">
             <label class="acepto">
@@ -724,6 +807,12 @@ function montarBolsa() {
     }
     const datos = Object.fromEntries(['nombre', 'email', 'telefono', 'comentario', 'sitio'].map((k) => [k, form.elements[k].value.trim()]));
     carrito.recordarCliente(datos);
+    datos.envio = textoEnvio(form);
+    if (datos.envio) {
+      recordarEnvio(form);
+      // El panel lo ve en el comentario del pedido.
+      datos.comentario = [`ENVÍO FUERA DE CÓRDOBA: ${datos.envio}`, datos.comentario].filter(Boolean).join(' · ');
+    }
     // La pestaña de WhatsApp se abre en el mismo toque (si no, el navegador la bloquea) y recibe
     // la dirección cuando el servidor devuelve el número del pedido.
     const ventana = window.open('', '_blank');
@@ -737,7 +826,7 @@ function montarBolsa() {
     const numero = await guardarPedido(datos, lineas);
     enviar.disabled = false;
     enviar.classList.remove('es-cargando');
-    const url = enlaceWhatsapp(mensajePedido(datos, lineas, numero));
+    const url = enlaceWhatsapp(mensajePedido({ ...datos, comentario: form.elements.comentario.value.trim() }, lineas, numero));
     if (ventana && !ventana.closed) ventana.location.href = url;
     bolsa.querySelector('[data-numero]').textContent = numero ? `#${numero}` : '';
     bolsa.querySelector('[data-numero-linea]').hidden = !numero;
@@ -745,6 +834,16 @@ function montarBolsa() {
     mostrarPaso('enviado');
     // El cocodrilo festeja el pedido dibujando el logo.
     reproducir(bolsa.querySelector('.enviado__personaje video'));
+  });
+
+  const formEnvio = bolsa.querySelector('form');
+  const pintarEnvio = () => {
+    const fuera = formEnvio.elements.entrega.value === 'fuera';
+    formEnvio.querySelector('[data-envio]').hidden = !fuera;
+    formEnvio.querySelector('[data-solo-domicilio]').hidden = formEnvio.elements.recibe.value !== 'domicilio';
+  };
+  formEnvio.addEventListener('change', (e) => {
+    if (e.target.name === 'entrega' || e.target.name === 'recibe') pintarEnvio();
   });
 
   bolsa.querySelector('form').addEventListener('input', (e) => {

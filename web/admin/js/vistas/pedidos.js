@@ -19,6 +19,15 @@ function cobradoTexto(p, montoUsd = p.cobrado) {
   return pesos(montoUsd);
 }
 
+// Ganancia de la venta: lo cobrado más lo que quedó debiendo (ya es plata ganada) menos el costo.
+function gananciaTexto(p) {
+  const tasa = p.cobrado_ars && p.cobrado ? p.cobrado_ars / p.cobrado : dolarActual();
+  let debeUsd = 0;
+  const deuda = Number(p.deuda_total) || 0; // completa: lo que ya pagaron de la deuda no entra en "cobrado"
+  if (deuda > 0.009) debeUsd = p.debe_moneda === 'USD' ? deuda : (tasa ? deuda / tasa : 0);
+  return cobradoTexto(p, p.cobrado + debeUsd - p.costo_total);
+}
+
 function tarjeta(p) {
   const wa = whatsappDe(p.telefono);
   const total = p.items.length && p.items.every((i) => i.precioArs !== undefined)
@@ -47,7 +56,7 @@ function tarjeta(p) {
       ${p.comentario ? `<p class="tarjeta-pedido__notas">Cliente: ${escapar(p.comentario)}</p>` : ''}
       ${p.notas ? `<p class="tarjeta-pedido__notas">Nota interna: ${escapar(p.notas)}</p>` : ''}
       ${p.debe > 0.009 ? `<p class="cifra__nota"><a href="#/deudas">Debe ${p.debe_moneda === 'USD' ? usd(p.debe) : ars(p.debe)}</a></p>` : ''}
-      ${p.cobrado !== null && p.cobrado !== undefined ? `<p class="cifra__nota">Cobrado ${cobradoTexto(p)}${p.metodo_pago ? ` · ${escapar(p.metodo_pago)}` : ''}${p.costo_total ? ` · ganancia ${cobradoTexto(p, p.cobrado - p.costo_total)}` : ''}</p>` : ''}
+      ${p.cobrado !== null && p.cobrado !== undefined ? `<p class="cifra__nota">Cobrado ${cobradoTexto(p)}${p.metodo_pago ? ` · ${escapar(p.metodo_pago)}` : ''}${p.costo_total ? ` · ganancia ${gananciaTexto(p)}` : ''}</p>` : ''}
       <div class="tarjeta-pedido__acciones">
         ${wa ? `<a class="boton boton--suave boton--chico" href="https://wa.me/${wa}?text=${saludo}" target="_blank" rel="noopener">${iconoWhatsapp()} WhatsApp</a>` : ''}
         <button class="boton boton--suave boton--chico" type="button" data-editar>${icono('editar')} Editar</button>
